@@ -64,20 +64,20 @@
         };
 
         var markerImages = {
-            "교통": "https://maps.google.com/mapfiles/ms/icons/blue-dot.png",
-            "안전": "https://maps.google.com/mapfiles/ms/icons/red-dot.png",
-            "환경": "https://maps.google.com/mapfiles/ms/icons/green-dot.png",
-            "시설": "https://maps.google.com/mapfiles/ms/icons/purple-dot.png",
-            "복지": "https://maps.google.com/mapfiles/ms/icons/yellow-dot.png"
+            "교통": "https://maps.google.com/mapfiles/ms/icons/blue-dot.png", 
+            "안전": "https://maps.google.com/mapfiles/ms/icons/red-dot.png", 
+            "환경": "https://maps.google.com/mapfiles/ms/icons/green-dot.png", 
+            "시설": "https://maps.google.com/mapfiles/ms/icons/purple-dot.png", 
+            "복지": "https://maps.google.com/mapfiles/ms/icons/yellow-dot.png" 
         };
 
-        var mapContainer; 
-        var mapOption;
-        var map;
+        var mapContainer = document.getElementById('map'); 
+        var mapOption = { center: new kakao.maps.LatLng(37.0897122749119,126.821476428346), level: 3 };
+        var map = new kakao.maps.Map(mapContainer, mapOption);
 
         var currentInfoWindow = null;
         var tempLatLng = null;
-        var complaintList = JSON.parse(localStorage.getItem('complaints')) || []
+        var complaintList = JSON.parse(localStorage.getItem('complaints')) || [];
 
         function init() {
             loadSavedMarkers();
@@ -88,24 +88,28 @@
             complaintList.forEach(function(item, index) { createMarkerWithViewEvent(item, index); });
         }
 
-        function calculationRealtimeScore(item) {
+        // 📌 [알고리즘 반영] 원본 점수 기반 + 주민요구도 2개 이상부터 증가하는 실시간 계산 함수
+        function calculateRealtimeScore(item) {
             var currentCategoryCount = complaintList.filter(function(c) {
                 return c.category === item.category;
-            }). length;
+            }).length;
 
+            // 💡 1개일 땐 0점, 2개일 땐 5점, 3개일 땐 10점 처리 로직
             var d = 0;
             if (currentCategoryCount > 1) {
                 d = (currentCategoryCount - 1) * 5;
             }
 
+            // 가중치 비율 변환 없이 원본 스코어 자체를 가감산
             var finalScore = (item.u + item.p - item.b + d + item.h).toFixed(1);
+            
             return parseFloat(finalScore) < 0 ? "0.0" : finalScore;
         }
 
         function createMarkerWithViewEvent(item, index) {
             var position = new kakao.maps.LatLng(item.lat, item.lng);
             var imageUrl = markerImages[item.category] || markerImages["교통"];
-            var imageSize = new kakao.maps.Size(32, 32);
+            var imageSize = new kakao.maps.Size(32, 32); 
             
             var markerImage = new kakao.maps.MarkerImage(imageUrl, imageSize);
             var marker = new kakao.maps.Marker({ position: position, image: markerImage });
@@ -113,8 +117,9 @@
 
             kakao.maps.event.addListener(marker, 'click', function() {
                 if (currentInfoWindow) { currentInfoWindow.close(); }
-                
-                var realtimeScore = calculationRealtimeScore(item);
+
+                var realtimeScore = calculateRealtimeScore(item);
+
                 var viewContent = `
                     <div class="popup-container">
                         <div class="popup-title">등록된 민원 확인 <span class="score-badge">지수: ${realtimeScore}점</span></div>
@@ -159,7 +164,7 @@
         function submitComplaint() {
             var inputVal = document.getElementById('complaintInput').value;
             if (inputVal && inputVal.trim() !== "") {
-                var detectedCategory = "교통"; //매칭 안될 시 기본 교통으로 설정
+                var detectedCategory = "교통";
                 var maxMatchCount = -1;
 
                 for (var cat in categoryKeywords) {
@@ -174,26 +179,22 @@
                     }
                 }
 
-                var u = 0; //시급성
-                var p = 0; //공공성
-                var b = 0; //예산 효율성
-                var d = 0; //주민 요구도
-                var h = 0; //수혜인구
+                var u = 0; var p = 0; var b = 0; var h = 0;
 
-                var urgencyWords = ["위험", "사고", "화재", "침수", "붕괴", "응급", "긴급", "파손", "누수", "범죄", "위협"];
-                var publicWords = ["학교", "공원", "도로", "횡단보도", "버스정류장", "공공시설", "병원", "복지관"];
-                var budgetWords = ["보수", "정비", "교체", "청소", "설치", "개선", "수리", "도색", "보강", "유지관리", "단속", "서비스 확대"];
-                var peopleWords = ["주민", "시민", "학생", "어린이", "이용자", "상인", "관광객", "노인", "장애인", "임산부"];
+                var urgencyWords = ["위험", "사고", "당장", "급합", "파손", "긴급", "충돌"];
+                var publicWords  = ["주민", "시민", "공공", "모두", "공동", "우리동네", "공유"];
+                var peopleWords  = ["어린이", "노인", "장애인", "학생", "다수", "인구", "많은"];
+                var budgetLowWords = ["신설", "구축", "확장", "건설", "재개발", "설치", "개설"]; 
 
                 urgencyWords.forEach(function(word) { if (inputVal.includes(word)) u += 5; });
                 publicWords.forEach(function(word) { if (inputVal.includes(word)) p += 5; });
                 peopleWords.forEach(function(word) { if (inputVal.includes(word)) h += 5; });
-                budgetWords.forEach(function(word) { if (inputVal.includes(word)) b += 5; });
+                budgetLowWords.forEach(function(word) { if (inputVal.includes(word)) b += 5; });
 
                 var newComplaint = {
                     text: inputVal,
                     category: detectedCategory,
-                    u: u, p: p, b: b, h: h,
+                    u: u, p: p, b: b, h: h, 
                     lat: tempLatLng.getLat(),
                     lng: tempLatLng.getLng()
                 };
@@ -204,12 +205,12 @@
                 createMarkerWithViewEvent(newComplaint, complaintList.length - 1);
                 updateStatistics();
 
-                var freshScore = calculationRealtimeScore(newComplaint);
+                var freshScore = calculateRealtimeScore(newComplaint);
                 alert(`[${detectedCategory}] 민원으로 자동 분류되었습니다.\n현재 우선순위 지수: ${freshScore}점`);
-
+                
                 if (currentInfoWindow) { currentInfoWindow.close(); }
             } else {
-                    alert("내용을 입력해 주세요!");
+                alert("내용을 입력해 주세요!");
             }
         }
 
@@ -247,20 +248,7 @@
             }
         }
 
-        var script = document.createElement('script');
-        script.src = "https://dapi.kakao.com/v2/maps/sdk.js?appkey=" + 0dbcebf9316e7ec985ff328f6ef290c6 + "&autoload=false";
-        script.type = "text/javascript";
-        document.head.appendChild(script);
-
-        script.onload = function() {
-            kakao.maps.load(function() {
-                mapContainer = document.getElementById('map');
-                mapOption = { center: new kakao.maps.LatLng(37.0897122749119, 126.821476428346), level: 3 };
-                map = new kakao.maps.Map(mapContainer, mapOption);
-
-                init();
-            });
-        };
+        init();
     </script>
 </body>
 </html>
