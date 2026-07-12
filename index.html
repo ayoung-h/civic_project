@@ -71,9 +71,9 @@
             "복지": "https://maps.google.com/mapfiles/ms/icons/yellow-dot.png"
         };
 
-        var mapContainer = document.getElementById('map'); 
+        var mapContainer; 
         var mapOption = { center: new kakao.maps.LatLng(37.0897122749119,126.821476428346), level: 3 };
-        var map = new kakao.maps.Map(mapContainer, mapOption);
+        var map;
 
         var currentInfoWindow = null;
         var tempLatLng = null;
@@ -247,7 +247,20 @@
             }
         }
 
-        init();
+        var script = document.createElement('script');
+        script.src = "https://dapi.kakao.com/v2/maps/sdk.js?appkey=" + 0dbcebf9316e7ec985ff328f6ef290c6 + "&autoload=false";
+        script.type = "text/javascript";
+        document.head.appendChild(script);
+
+        script.onload = function() {
+            kakao.maps.load(function() {
+                mapContainer = document.getElementById('map');
+                mapOption = { center: new kakao.maps.LatLng(37.0897122749119, 126.821476428346), level: 3 };
+                map = new kakao.maps.Map(mapContainer, mapOption);
+
+                init();
+            });
+        };
     </script>
 </body>
 </html>
