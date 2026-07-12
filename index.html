@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>주민참여 도시계획 플랫폼</title>
+    
+    <style>
+        body { margin: 0; display: flex; height: 100vh; font-family: sans-serif; }
+        #sidebar { width: 300px; background: #f8f9fa; padding: 20px; box-sizing: border-box; z-index: 10; }
+        #map { flex: 1; height: 100%; }
+        .info-box { background: white; padding: 15px; border: 1px solid #ddd; margin-top: 20px; border-radius: 5px; }
+
+        .popup-container { padding: 10px; width: 220px; font-size: 13px; }
+        .popup-title { font-weight: bold; margin-bottom: 8px; color: #333; }
+        .popup-label { font-weight: bold; margin-top: 8px; display: block; color: #555; }
+        .popup-input { width: 100%; box-sizing: border-box; padding: 6px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px; }
+
+        .popup-btn { width: 100%; padding: 6px; background: #4A90E2; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;}
+        .popup-btn:hover { background: #357ABD;}
+        .delete-btn { width: 100%; padding: 6px; background: #e74c3c; color:white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 8px; }
+        .delete-btn:hover { background: #c0392b; }
+        .view-content { background: #f1f2f6; padding: 8px; border-radius: 4px; border: 1px solid #dedde1; white-space: pre-wrap; word-break: break-all; margin-bottom: 5px; max-height: 100px; overflow-y: auto; }
+
+        .stat-row { margin-bottom: 12px; }
+        .stat-label { font-size: 12px; font-weight: bold; margin-bottom: 4px; display: flex; justify-content: space-between; }
+        .bar-container { background: #e0e0e0; border-radius: 10px; height: 12px; width: 100%; overflow: hidden; }
+        .bar-fill { height: 100%; width: 0%; border-radius: 10px; transition: width 0.5s ease-in-out; }
+
+        .bg-traffic {background: #3498db; }
+        .bg-safety { background: #e74c3c; }
+        .bg-env { background: #2ecc71; }
+        .bg-facility { background: #9b59b6; }
+        .bg-welfare { background: #f1c40f; }
+
+        .score-badge { display: inline-block; background: #e67e22; color: white; padding: 2px 6px; border-radius: 3px; font-size: 11px; font-weight: bold; }
+    </style>
+
+    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0dbcebf9316e7ec985ff328f6ef290c6"></script>
+</head>
+<body>
+    <div id="sidebar">
+        <h2>도시계획 플랫폼</h2>
+        <p style="font-size: 12px; color: #555;">지도를 클릭해 민원을 등록하세요.</p>
+
+        <div class="info-box" id="stats">
+            <h4>실시간 통계</h4>
+            <div class="stat-row"><div class="stat-label"><span>교통 민원</span><span id="cnt-traffic">0건</span></div><div class="bar-container"><div id="bar-traffic" class="bar-fill bg-traffic"></div></div></div>
+            <div class="stat-row"><div class="stat-label"><span>안전 민원</span><span id="cnt-safety">0건</span></div><div class="bar-container"><div id="bar-safety" class="bar-fill bg-safety"></div></div></div>
+            <div class="stat-row"><div class="stat-label"><span>환경 민원</span><span id="cnt-env">0건</span></div><div class="bar-container"><div id="bar-env" class="bar-fill bg-env"></div></div></div>
+            <div class="stat-row"><div class="stat-label"><span>시설 민원</span><span id="cnt-facility">0건</span></div><div class="bar-container"><div id="bar-facility" class="bar-fill bg-facility"></div></div></div>
+            <div class="stat-row"><div class="stat-label"><span>복지 민원</span><span id="cnt-welfare">0건</span></div><div class="bar-container"><div id="bar-welfare" class="bar-fill bg-welfare"></div></div></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <script>
+        var categoryKeywords = {
+            "교통": ["불법주정차", "교통", "주차", "버스", "정류장", "신호등", "횡단보도", "교차로", "도로", "차선", "지하철", "대중교통", "과속"],
+            "안전": ["안전", "범죄", "CCTV", "사고", "위험", "침수", "화재", "제설", "안전시설", "비상벨"],
+            "환경": ["환경", "쓰레기", "무단투기", "재활용", "악취", "소음", "미세먼지", "오염", "폐기물", "모기", "공해", "청소", "냄새"],
+            "시설": ["시설", "가로등", "교체", "고장", "보수", "정비", "파손", "시설물", "공원", "부족"],
+            "복지": ["복지", "장애인", "노인", "아동", "청소년", "돌봄", "쉼터", "취약계층", "임산부", "지원", "보육"]
+        };
+
+        var markerImages = {
+            "교통": "https://maps.google.com/mapfiles/ms/icons/blue-dot.png",
+            "안전": "https://maps.google.com/mapfiles/ms/icons/red-dot.png",
+            "환경": "https://maps.google.com/mapfiles/ms/icons/green-dot.png",
+            "시설": "https://maps.google.com/mapfiles/ms/icons/purple-dot.png",
+            "복지": "https://maps.google.com/mapfiles/ms/icons/yellow-dot.png"
+        };
+
+        var mapContainer = document.getElementById('map'); 
+        var mapOption = { center: new kakao.maps.LatLng(37.0897122749119,126.821476428346), level: 3 };
+        var map = new kakao.maps.Map(mapContainer, mapOption);
+
+        var currentInfoWindow = null;
+        var tempLatLng = null;
+        var complaintList = JSON.parse(localStorage.getItem('complaints')) || []
+
+        function init() {
+            loadSavedMarkers();
+            updateStatistics();
+        }
+
+        function loadSavedMarkers() {
+            complaintList.forEach(function(item, index) { createMarkerWithViewEvent(item, index); });
+        }
+
+        function calculationRealtimeScore(item) {
+            var currentCategoryCount = complaintList.filter(function(c) {
+                return c.category === item.category;
+            }). length;
+
+            var d = 0;
+            if (currentCategoryCount > 1) {
+                d = (currentCategoryCount - 1) * 5;
+            }
+
+            var finalScore = (item.u + item.p - item.b + d + item.h).toFixed(1);
+            return parseFloat(finalScore) < 0 ? "0.0" : finalScore;
+        }
+
+        function createMarkerWithViewEvent(item, index) {
+            var position = new kakao.maps.LatLng(item.lat, item.lng);
+            var imageUrl = markerImages[item.category] || markerImages["교통"];
+            var imageSize = new kakao.maps.Size(32, 32);
+            
+            var markerImage = new kakao.maps.MarkerImage(imageUrl, imageSize);
+            var marker = new kakao.maps.Marker({ position: position, image: markerImage });
+            marker.setMap(map);
+
+            kakao.maps.event.addListener(marker, 'click', function() {
+                if (currentInfoWindow) { currentInfoWindow.close(); }
+                
+                var realtimeScore = calculationRealtimeScore(item);
+                var viewContent = `
+                    <div class="popup-container">
+                        <div class="popup-title">등록된 민원 확인 <span class="score-badge">지수: ${realtimeScore}점</span></div>
+                        <div style="font-size:11px; color:#7f8c8d; margin-bottom:4px;">자동 분류: <b>[${item.category}]</b></div>
+                        <div class="view-content">${item.text}</div>
+                        <button class="delete-btn" onclick="deleteComplaintByIndex(${index})">민원 삭제하기</button>
+                    </div>
+                `;
+
+                var infowindow = new kakao.maps.InfoWindow({ position: position, content: viewContent, removable: true });
+                infowindow.open(map, marker);
+                currentInfoWindow = infowindow;
+            });
+        }
+
+        function deleteComplaintByIndex(index) {
+            if (confirm("이 민원 데이터를 정말로 삭제하시겠습니까?")) {
+                complaintList.splice(index, 1);
+                localStorage.setItem('complaints', JSON.stringify(complaintList));
+                location.reload();
+            }
+        }
+
+        kakao.maps.event.addListener(map, 'click', function(mouseEvent) {
+            if (currentInfoWindow) { currentInfoWindow.close(); }
+            tempLatLng = mouseEvent.latLng;
+
+            var content = `
+                <div class="popup-container">
+                    <div class="popup-title">불편 및 제안 내용 입력</div>
+                    <textarea id="complaintInput" class="popup-input" rows="3" placeholder="불편사항을 입력하세요..." style="resize: none; font-family: sans-serif;"></textarea>
+                    <button class="popup-btn" onclick="submitComplaint()">민원 등록하기</button>
+                </div>
+            `;
+
+            var infowindow = new kakao.maps.InfoWindow({ position: tempLatLng, content: content, removable: true });
+            infowindow.open(map);
+            currentInfoWindow = infowindow;
+            setTimeout(function() { document.getElementById('complaintInput').focus(); }, 100);
+        });
+
+        function submitComplaint() {
+            var inputVal = document.getElementById('complaintInput').value;
+            if (inputVal && inputVal.trim() !== "") {
+                var detectedCategory = "교통"; //매칭 안될 시 기본 교통으로 설정
+                var maxMatchCount = -1;
+
+                for (var cat in categoryKeywords) {
+                    var matchCount = 0;
+                    categoryKeywords[cat].forEach(function(word) {
+                        if (inputVal.includes(word)) { matchCount++; }
+                    });
+
+                    if (matchCount > maxMatchCount) {
+                        maxMatchCount = matchCount;
+                        detectedCategory = cat;
+                    }
+                }
+
+                var u = 0; //시급성
+                var p = 0; //공공성
+                var b = 0; //예산 효율성
+                var d = 0; //주민 요구도
+                var h = 0; //수혜인구
+
+                var urgencyWords = ["위험", "사고", "화재", "침수", "붕괴", "응급", "긴급", "파손", "누수", "범죄", "위협"];
+                var publicWords = ["학교", "공원", "도로", "횡단보도", "버스정류장", "공공시설", "병원", "복지관"];
+                var budgetWords = ["보수", "정비", "교체", "청소", "설치", "개선", "수리", "도색", "보강", "유지관리", "단속", "서비스 확대"];
+                var peopleWords = ["주민", "시민", "학생", "어린이", "이용자", "상인", "관광객", "노인", "장애인", "임산부"];
+
+                urgencyWords.forEach(function(word) { if (inputVal.includes(word)) u += 5; });
+                publicWords.forEach(function(word) { if (inputVal.includes(word)) p += 5; });
+                peopleWords.forEach(function(word) { if (inputVal.includes(word)) h += 5; });
+                budgetWords.forEach(function(word) { if (inputVal.includes(word)) b += 5; });
+
+                var newComplaint = {
+                    text: inputVal,
+                    category: detectedCategory,
+                    u: u, p: p, b: b, h: h,
+                    lat: tempLatLng.getLat(),
+                    lng: tempLatLng.getLng()
+                };
+
+                complaintList.push(newComplaint);
+                localStorage.setItem('complaints', JSON.stringify(complaintList));
+
+                createMarkerWithViewEvent(newComplaint, complaintList.length - 1);
+                updateStatistics();
+
+                var freshScore = calculationRealtimeScore(newComplaint);
+                alert(`[${detectedCategory}] 민원으로 자동 분류되었습니다.\n현재 우선순위 지수: ${freshScore}점`);
+
+                if (currentInfoWindow) { currentInfoWindow.close(); }
+            } else {
+                    alert("내용을 입력해 주세요!");
+            }
+        }
+
+        function updateStatistics() {
+            var stats = { traffic: 0, safety: 0, env: 0, facility: 0, welfare: 0};
+
+            complaintList.forEach(function(item) {
+                if (item.category === "교통") stats.traffic++;
+                else if (item.category === "안전") stats.safety++;
+                else if (item.category === "환경") stats.env++;
+                else if (item.category === "시설") stats.facility++;
+                else if (item.category === "복지") stats.welfare++;
+            });
+
+            var total = complaintList.length;
+
+            document.getElementById('cnt-traffic').innerText = stats.traffic + "건";
+            document.getElementById('cnt-safety').innerText = stats.safety + "건";
+            document.getElementById('cnt-env').innerText = stats.env + "건";
+            document.getElementById('cnt-facility').innerText = stats.facility + "건";
+            document.getElementById('cnt-welfare').innerText = stats.welfare + "건";
+
+            if (total > 0) {
+                document.getElementById('bar-traffic').style.width = (stats.traffic / total * 100) + "%";
+                document.getElementById('bar-safety').style.width = (stats.safety / total * 100) + "%";
+                document.getElementById('bar-env').style.width = (stats.env / total * 100) + "%";
+                document.getElementById('bar-facility').style.width = (stats.facility / total * 100) + "%";
+                document.getElementById('bar-welfare').style.width = (stats.welfare / total * 100) + "%";
+            } else {
+                document.getElementById('bar-traffic').style.width = "0%";
+                document.getElementById('bar-safety').style.width = "0%";
+                document.getElementById('bar-env').style.width = "0%";
+                document.getElementById('bar-facility').style.width = "0%";
+                document.getElementById('bar-welfare').style.width = "0%";
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
