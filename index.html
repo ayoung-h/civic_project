@@ -35,7 +35,7 @@
         .score-badge { display: inline-block; background: #e67e22; color: white; padding: 2px 6px; border-radius: 3px; font-size: 11px; font-weight: bold; }
     </style>
 
-    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0dbcebf9316e7ec985ff328f6ef290c6&autoload=false"></script>
+    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0dbcebf9316e7ec985ff328f6ef290c6"></script>
 </head>
 <body>
     <div id="sidebar">
@@ -71,22 +71,13 @@
             "복지": "https://maps.google.com/mapfiles/ms/icons/yellow-dot.png" 
         };
 
-        // 📌 변수 선언만 먼저 해둡니다.
-        var mapContainer; 
-        var map;
+        var mapContainer = document.getElementById('map'); 
+        var mapOption = { center: new kakao.maps.LatLng(37.0897122749119,126.821476428346), level: 3 };
+        var map = new kakao.maps.Map(mapContainer, mapOption);
+
         var currentInfoWindow = null;
         var tempLatLng = null;
         var complaintList = JSON.parse(localStorage.getItem('complaints')) || [];
-
-        // 🚨 [핵심 해결책] 페이지가 다 켜지고 카카오 맵 라이브러리가 완벽히 준비되었을 때만 지도를 그립니다.
-        kakao.maps.load(function() {
-            mapContainer = document.getElementById('map'); 
-            mapOption = { center: new kakao.maps.LatLng(37.0897122749119,126.821476428346), level: 3 };
-            map = new kakao.maps.Map(mapContainer, mapOption);
-
-            // 지도 객체가 생성된 후 마커와 통계를 초기화합니다.
-            init();
-        });
 
         function init() {
             loadSavedMarkers();
@@ -251,6 +242,8 @@
                 document.getElementById('bar-facility').style.width = "0%";
                 document.getElementById('bar-welfare').style.width = "0%";
             }
+
+            init();
         }
     </script>
 </body>
